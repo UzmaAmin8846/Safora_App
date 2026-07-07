@@ -1,19 +1,34 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import { Home, Phone, Users, Settings, Shield } from 'lucide-react'
+import { t } from '@/lib/i18n'
 
 interface BottomNavProps {
   active: string
   onNavigate: (screen: string) => void
+  lang?: string
 }
 
-export function BottomNav({ active, onNavigate }: BottomNavProps) {
+export function BottomNav({ active, onNavigate, lang }: BottomNavProps) {
+  const [currentLang, setCurrentLang] = useState(lang || 'en')
+
+  useEffect(() => {
+    if (typeof lang === 'undefined' && typeof document !== 'undefined') {
+      const match = document.cookie.match(/(^|;)\s*safora_lang=([^;]+)/)
+      if (match?.[2]) {
+        setCurrentLang(match[2])
+      }
+    } else {
+      setCurrentLang(lang || 'en')
+    }
+  }, [lang])
+
   const items = [
-    { id: 'dashboard', icon: Home, label: 'Home' },
-    { id: 'contact-list', icon: Users, label: 'Contacts' },
-    { id: 'emergency-setup', icon: Shield, label: 'SOS' },
-    { id: 'emergency-call', icon: Phone, label: 'Call' },
-    { id: 'settings', icon: Settings, label: 'Settings' },
+    { id: 'dashboard', icon: Home, key: 'home' },
+    { id: 'contact-list', icon: Users, key: 'contacts' },
+    { id: 'emergency-setup', icon: Shield, key: 'sos' },
+    { id: 'settings', icon: Settings, key: 'settings' },
   ]
 
   return (
@@ -29,7 +44,7 @@ export function BottomNav({ active, onNavigate }: BottomNavProps) {
               className={`flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl transition-all duration-300 ${
                 isActive
                   ? 'text-safora-600'
-                  : 'text-safora-300 hover:text-safora-500'
+                  : 'text-safora-400 hover:text-safora-600'
               }`}
             >
               <div className={`p-1.5 rounded-xl transition-all duration-300 ${
@@ -38,7 +53,7 @@ export function BottomNav({ active, onNavigate }: BottomNavProps) {
                 <Icon size={22} strokeWidth={isActive ? 2.5 : 1.5} />
               </div>
               <span className={`text-[10px] font-medium ${isActive ? 'font-semibold' : ''}`}>
-                {item.label}
+                {t(item.key, currentLang)}
               </span>
             </button>
           )

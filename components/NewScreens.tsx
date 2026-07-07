@@ -1,19 +1,21 @@
-'use client'
+﻿'use client'
 
 import { useState, useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
 import 'leaflet/dist/leaflet.css'
 import {
-  ArrowLeft, Shield, Zap, Coffee, MapPin, Navigation, Share2,
+  ArrowLeft, Shield, Zap, MapPin, Navigation,
   HelpCircle, Info, Globe, Lock, Eye, EyeOff, CheckCircle2,
-  Send, Bot, Phone, Star, Clock, Car, Fuel, MapPinned, User,
+  Send, Bot, Phone, Star, Clock, Car, Fuel, User,
   ChevronRight, ChevronDown, ExternalLink, MessageCircle, FileText,
   AlertTriangle, TrendingUp, Route, Calendar, Volume2, Loader2,
   Settings, CircleStop
 } from 'lucide-react'
 import { Logo, LogoIcon } from '@/components/Logo'
 import { BottomNav } from '@/components/BottomNav'
+import { t } from '@/lib/i18n'
 import type { IEmergencyContact, IUserSettings } from '@/types'
+import type { GeoState } from '@/hooks/useGeolocation'
 
 type Nav = (s: string) => void
 
@@ -49,7 +51,7 @@ export function OnboardingScreen({ nav }: { nav: Nav }) {
   return (
     <motion.div {...pageAnim} className="flex-1 bg-safora-screen flex flex-col">
       <div className="flex-1 flex flex-col items-center justify-center px-8">
-        <button onClick={() => nav('welcome')} className="self-end text-safora-400 text-sm mb-8 hover:text-safora-600 transition-colors">
+        <button onClick={() => { try { localStorage.setItem('safora_onboarding_done', '1') } catch {}; nav('dashboard') }} className="self-end text-safora-400 text-sm mb-8 hover:text-safora-600 transition-colors">
           Skip
         </button>
         <motion.div
@@ -76,7 +78,7 @@ export function OnboardingScreen({ nav }: { nav: Nav }) {
           {slide < 2 ? (
             <button className="btn-primary" onClick={() => setSlide(s => s + 1)}>Next</button>
           ) : (
-            <button className="btn-primary" onClick={() => nav('welcome')}>Get Started</button>
+            <button className="btn-primary" onClick={() => { try { localStorage.setItem('safora_onboarding_done', '1') } catch {}; nav('dashboard') }}>Get Started</button>
           )}
           {slide > 0 && (
             <button className="btn-secondary" onClick={() => setSlide(s => s - 1)}>Back</button>
@@ -88,7 +90,7 @@ export function OnboardingScreen({ nav }: { nav: Nav }) {
 }
 
 /* ============================================================
-   2. OTP VERIFICATION — wired to real API
+   2. OTP VERIFICATION â€” wired to real API
 ============================================================ */
 export function OTPScreen({ nav, email, onVerify, onResend, error, loading }: { nav: Nav; email?: string; onVerify?: (otp: string) => Promise<boolean>; onResend?: () => Promise<boolean>; error?: string; loading?: boolean }) {
   const [otp, setOtp] = useState(['', '', '', '', '', ''])
@@ -217,91 +219,10 @@ export function OTPScreen({ nav, email, onVerify, onResend, error, loading }: { 
 }
 
 /* ============================================================
-   3. TRIP SUMMARY — wired to real trip data
+   3. TRIP SUMMARY â€” wired to real trip data
 ============================================================ */
-export function TripSummaryScreen({ nav, trips }: { nav: Nav; trips?: any[] }) {
-  const lastTrip = trips?.filter(t => t.status === 'completed')[0]
-
-  // Calculate safety score from trip data if not already set
-  const calcScore = lastTrip ? (() => {
-    let score = 100
-    if (lastTrip.topSpeed > 120) score -= 20
-    else if (lastTrip.topSpeed > 80) score -= Math.round((lastTrip.topSpeed - 80) * 0.3)
-    return Math.max(0, Math.min(100, lastTrip.safetyScore > 0 ? lastTrip.safetyScore : score))
-  })() : 0
-  const safetyScore = lastTrip ? calcScore : 0
-  const distance = lastTrip?.distance ?? 0
-  const topSpeed = lastTrip?.topSpeed ?? 0
-  const avgSpeed = lastTrip?.avgSpeed ?? 0
-  const duration = lastTrip?.endTime && lastTrip?.startTime
-    ? Math.round((new Date(lastTrip.endTime).getTime() - new Date(lastTrip.startTime).getTime()) / 60000)
-    : 0
-
-  return (
-    <motion.div {...pageAnim} className="flex-1 bg-safora-screen flex flex-col relative">
-      <div className="flex-1 flex flex-col px-6 pt-6 pb-24 overflow-y-auto">
-        <button onClick={() => nav('dashboard')} className="flex items-center gap-1 text-safora-500 text-sm mb-4 hover:text-safora-700 transition-colors w-fit">
-          <ArrowLeft size={16} /> Dashboard
-        </button>
-
-        <h2 className="text-xl font-bold text-safora-800 mb-5" style={{ fontFamily: 'Poppins, sans-serif' }}>Trip Summary</h2>
-
-        {!lastTrip ? (
-          <div className="flex flex-col items-center py-12">
-            <Route size={48} className="text-safora-300 mb-4" />
-            <p className="text-safora-400 text-sm">No completed trips yet</p>
-            <p className="text-safora-300 text-xs">Start a trip from the dashboard</p>
-          </div>
-        ) : (
-          <>
-            {/* Score circle */}
-            <div className="flex justify-center mb-6">
-              <div className="relative w-36 h-36">
-                <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
-                  <circle cx="50" cy="50" r="42" fill="none" stroke="#E8F4F8" strokeWidth="8" />
-                  <circle cx="50" cy="50" r="42" fill="none" stroke={safetyScore >= 80 ? '#2EC4B6' : safetyScore >= 60 ? '#F4A261' : '#E63946'} strokeWidth="8"
-                    strokeDasharray={264} strokeDashoffset={264 * (1 - safetyScore / 100)} strokeLinecap="round" />
-                </svg>
-                <div className="absolute inset-0 flex flex-col items-center justify-center">
-                  <span className="text-3xl font-bold text-safora-800">{safetyScore}</span>
-                  <span className="text-safora-400 text-xs">Safety Score</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Stats grid */}
-            <div className="grid grid-cols-2 gap-3 mb-5">
-              {[
-                { label: 'Distance', value: `${distance} km`, icon: Route, color: 'text-blue-500', bg: 'bg-blue-50' },
-                { label: 'Duration', value: `${duration} min`, icon: Clock, color: 'text-purple-500', bg: 'bg-purple-50' },
-                { label: 'Top Speed', value: `${topSpeed} km/h`, icon: Zap, color: 'text-amber-500', bg: 'bg-amber-50' },
-                { label: 'Avg Speed', value: `${avgSpeed} km/h`, icon: TrendingUp, color: 'text-green-500', bg: 'bg-green-50' },
-              ].map((stat) => (
-                <div key={stat.label} className="bg-white rounded-xl p-3.5 border border-safora-100 shadow-sm">
-                  <div className={`w-8 h-8 rounded-lg ${stat.bg} flex items-center justify-center mb-2`}>
-                    <stat.icon size={16} className={stat.color} />
-                  </div>
-                  <p className="text-xs text-safora-400">{stat.label}</p>
-                  <p className="text-lg font-bold text-safora-800">{stat.value}</p>
-                </div>
-              ))}
-            </div>
-
-            {/* Mood */}
-            <div className="p-4 bg-white rounded-xl border border-safora-100 shadow-sm">
-              <p className="text-xs text-safora-400 mb-1">Overall Mood</p>
-              <p className="text-sm font-semibold text-safora-800">{lastTrip.mood || 'Alert'}</p>
-            </div>
-          </>
-        )}
-      </div>
-      <BottomNav active="dashboard" onNavigate={(s) => nav(s)} />
-    </motion.div>
-  )
-}
-
 /* ============================================================
-   4. AI CHAT — wired to real chat API
+   4. AI CHAT â€” wired to real chat API
 ============================================================ */
 export function AIChatScreen({ nav }: { nav: Nav }) {
   const [messages, setMessages] = useState<{ role: string; text: string }[]>([])
@@ -338,7 +259,6 @@ export function AIChatScreen({ nav }: { nav: Nav }) {
   }, [messages, isTyping])
 
   const clearHistory = async () => {
-    if (!confirm('Clear all chat history? This cannot be undone.')) return
     try {
       await fetch('/api/chat', { method: 'DELETE' })
     } catch { /* silent */ }
@@ -363,7 +283,14 @@ export function AIChatScreen({ nav }: { nav: Nav }) {
       const data = await res.json()
       setIsTyping(false)
       if (data.success && data.data?.botMessage) {
-        setMessages(prev => [...prev, { role: 'bot', text: data.data.botMessage.text }])
+        const rawText: string = data.data.botMessage.text
+        const cleanText = rawText.replace(/\[ACTION:[A-Z_]+\]/g, '').trim()
+        setMessages(prev => [...prev, { role: 'bot', text: cleanText }])
+        if (rawText.includes('[ACTION:PLAY_MUSIC]')) {
+          setTimeout(() => nav('music-player'), 1500)
+        }
+      } else {
+        setMessages(prev => [...prev, { role: 'bot', text: data.error || "Sorry, I couldn't process that. Please try again." }])
       }
     } catch {
       setIsTyping(false)
@@ -519,131 +446,65 @@ function getStopType(tags: Record<string, string>): string {
   if (tags.amenity === 'fast_food') return 'Fast Food'
   if (tags.highway === 'rest_area' || tags.highway === 'services') return 'Rest Area'
   if (tags.amenity === 'parking') return 'Parking'
+  if (tags.amenity === 'hospital') return 'Hospital'
+  if (tags.amenity === 'pharmacy') return 'Pharmacy'
+  if (tags.amenity === 'bank') return 'Bank'
+  if (tags.amenity === 'place_of_worship') return 'Place of Worship'
+  if (tags.amenity === 'school') return 'School'
   if (tags.shop === 'convenience') return 'Shop'
   return tags.amenity || tags.shop || 'Rest Stop'
 }
 
-export function RestStopScreen({ nav }: { nav: Nav }) {
-  const [stops, setStops] = useState<NearbyStop[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [permissionDenied, setPermissionDenied] = useState(false)
-  const [userLat, setUserLat] = useState<number | null>(null)
-  const [userLon, setUserLon] = useState<number | null>(null)
-  const [reloadKey, setReloadKey] = useState(0)
+// overpass-api.de is a free, shared community server that occasionally rate-limits
+// or times out under load — fall back to a mirror instead of failing outright.
+// Each attempt gets its own short timeout so a hung mirror can't stall the whole chain.
+const OVERPASS_ENDPOINTS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.osm.ch/api/interpreter',
+]
 
-  useEffect(() => {
-    if (!navigator.geolocation) {
-      setError('Geolocation not supported')
-      setLoading(false)
-      return
-    }
-
-    setLoading(true)
-    setError('')
-    setPermissionDenied(false)
-
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const { latitude, longitude } = pos.coords
-        setUserLat(latitude)
-        setUserLon(longitude)
-
-        try {
-          // Search within 10km radius for fuel, cafes, restaurants, rest areas
-          const radius = 10000
-          const query = `[out:json][timeout:10];(
-            node["amenity"="fuel"](around:${radius},${latitude},${longitude});
-            node["amenity"="cafe"](around:${radius},${latitude},${longitude});
-            node["amenity"="restaurant"](around:${radius},${latitude},${longitude});
-            node["amenity"="fast_food"](around:${radius},${latitude},${longitude});
-            node["highway"="rest_area"](around:${radius},${latitude},${longitude});
-            node["highway"="services"](around:${radius},${latitude},${longitude});
-          );out body 30;`
-
-          const res = await fetch('https://overpass-api.de/api/interpreter', {
-            method: 'POST',
-            body: `data=${encodeURIComponent(query)}`,
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          })
-          const data = await res.json()
-
-          const results: NearbyStop[] = data.elements
-            .filter((el: any) => el.tags?.name)
-            .map((el: any) => {
-              const dist = haversineDist(latitude, longitude, el.lat, el.lon)
-              const driveMin = Math.max(1, Math.round(dist / 0.6)) // ~36 km/h avg city speed
-              return {
-                name: el.tags.name,
-                distance: dist < 1 ? `${Math.round(dist * 1000)} m` : `${Math.round(dist * 10) / 10} km`,
-                time: `${driveMin} min`,
-                type: getStopType(el.tags),
-                lat: el.lat,
-                lon: el.lon,
-              }
-            })
-            .sort((a: NearbyStop, b: NearbyStop) => parseFloat(a.distance) - parseFloat(b.distance))
-            .slice(0, 15)
-
-          setStops(results)
-        } catch {
-          setError('Could not fetch nearby stops')
-        }
-        setLoading(false)
-      },
-      (err) => {
-        // PERMISSION_DENIED = 1, POSITION_UNAVAILABLE = 2, TIMEOUT = 3
-        if (err.code === 1) {
-          setPermissionDenied(true)
-          setError('Location permission denied. Tap Retry after enabling location for this site.')
-        } else if (err.code === 3) {
-          setError('Could not get a GPS fix in time. Tap Retry.')
-        } else {
-          setError('Location unavailable. Tap Retry.')
-        }
-        setLoading(false)
-      },
-      // High-accuracy can be slow / unreliable on iOS Simulator; coarser is fine
-      // for a 10 km Overpass search and gets a fix faster.
-      { enableHighAccuracy: false, timeout: 30000, maximumAge: 60000 }
-    )
-  }, [reloadKey])
-
-  const retry = () => setReloadKey(k => k + 1)
-
-  const handleNavigate = (stop: NearbyStop) => {
-    // Build origin segment only when we actually have a fix; otherwise the
-    // mapping app will use the device's current location.
-    const hasOrigin = typeof userLat === 'number' && typeof userLon === 'number'
-
-    const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
-    const isIOS = /iPad|iPhone|iPod/.test(ua) ||
-      (ua.includes('Macintosh') && typeof (navigator as any).maxTouchPoints === 'number' && (navigator as any).maxTouchPoints > 1)
-
-    let url: string
-    if (isIOS) {
-      // Apple Maps universal link — opens Maps app on iOS, web elsewhere
-      const params = new URLSearchParams({ daddr: `${stop.lat},${stop.lon}`, dirflg: 'd' })
-      if (hasOrigin) params.set('saddr', `${userLat},${userLon}`)
-      url = `https://maps.apple.com/?${params.toString()}`
-    } else {
-      const params = new URLSearchParams({
-        api: '1',
-        destination: `${stop.lat},${stop.lon}`,
-        travelmode: 'driving',
-      })
-      if (hasOrigin) params.set('origin', `${userLat},${userLon}`)
-      url = `https://www.google.com/maps/dir/?${params.toString()}`
-    }
-
-    // Same-tab navigation so iOS Safari can hand off to the Maps app.
-    // Falls back gracefully to a new tab if the browser blocks the assignment.
+async function fetchOverpass(query: string): Promise<any> {
+  let lastErr: unknown
+  for (const endpoint of OVERPASS_ENDPOINTS) {
     try {
-      window.location.assign(url)
-    } catch {
-      window.open(url, '_blank', 'noopener,noreferrer')
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        body: `data=${encodeURIComponent(query)}`,
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        signal: AbortSignal.timeout(8000),
+      })
+      if (!res.ok) throw new Error(`${endpoint} responded ${res.status}`)
+      return await res.json()
+    } catch (err) {
+      lastErr = err
     }
   }
+  throw lastErr
+}
+
+/* ============================================================
+   6b. GPS INFO — full live GPS diagnostics
+============================================================ */
+export function GPSInfoScreen({ nav, geo }: { nav: Nav; geo: GeoState }) {
+  const statusMeta: Record<GeoState['gpsStatus'], { label: string; color: string; bg: string; border: string }> = {
+    off:       { label: 'GPS Off',       color: '#94A3B8', bg: 'rgba(148,163,184,0.12)', border: 'rgba(148,163,184,0.25)' },
+    acquiring: { label: 'Acquiring GPS…', color: '#FBBF24', bg: 'rgba(251,191,36,0.12)',  border: 'rgba(251,191,36,0.30)' },
+    good:      { label: 'GPS Locked',    color: '#34D399', bg: 'rgba(52,211,153,0.12)',   border: 'rgba(52,211,153,0.30)' },
+    poor:      { label: 'Weak Signal',   color: '#FB923C', bg: 'rgba(251,146,60,0.12)',   border: 'rgba(251,146,60,0.30)' },
+  }
+  const meta = statusMeta[geo.gpsStatus]
+
+  const rows: { label: string; value: string }[] = [
+    { label: 'Latitude', value: geo.lat != null ? geo.lat.toFixed(6) : '—' },
+    { label: 'Longitude', value: geo.lng != null ? geo.lng.toFixed(6) : '—' },
+    { label: 'Accuracy', value: geo.accuracy != null ? `±${Math.round(geo.accuracy)} m` : '—' },
+    { label: 'Heading', value: geo.heading != null ? `${Math.round(geo.heading)}°` : '—' },
+    { label: 'Current Speed', value: `${Math.round(geo.speed)} km/h` },
+    { label: 'Speed Source', value: geo.speedSource === 'gps' ? 'GPS Doppler' : geo.speedSource === 'calculated' ? 'GPS Calculated' : 'Simulated' },
+    { label: 'Top Speed', value: `${Math.round(geo.topSpeed)} km/h` },
+    { label: 'Average Speed', value: `${Math.round(geo.avgSpeed)} km/h` },
+    { label: 'Distance Tracked', value: `${geo.distance.toFixed(1)} km` },
+  ]
 
   return (
     <motion.div {...pageAnim} className="flex-1 bg-safora-screen flex flex-col relative">
@@ -652,79 +513,29 @@ export function RestStopScreen({ nav }: { nav: Nav }) {
           <ArrowLeft size={16} /> Dashboard
         </button>
         <div className="flex items-center gap-3 mb-5">
-          <div className="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center">
-            <Coffee size={20} className="text-amber-500" />
+          <div className="w-10 h-10 rounded-xl bg-safora-50 flex items-center justify-center">
+            <Navigation size={20} className="text-safora-600" style={geo.heading != null ? { transform: `rotate(${geo.heading}deg)` } : {}} />
           </div>
           <div>
-            <h2 className="text-xl font-bold text-safora-800" style={{ fontFamily: 'Poppins, sans-serif' }}>Take a Break</h2>
-            <p className="text-safora-400 text-xs">Nearby stops within 10 km</p>
-          </div>
-        </div>
-        <div className="w-full h-40 rounded-2xl bg-gradient-to-br from-safora-100 to-safora-200 mb-5 flex items-center justify-center border border-safora-200 relative overflow-hidden">
-          <div className="absolute inset-0 opacity-20" style={{ backgroundImage: 'radial-gradient(circle at 30% 50%, #1A8FA6 1px, transparent 1px), radial-gradient(circle at 70% 30%, #1A8FA6 1px, transparent 1px)', backgroundSize: '30px 30px' }} />
-          <div className="flex flex-col items-center z-10">
-            <MapPinned size={32} className="text-safora-500 mb-1" />
-            <p className="text-safora-500 text-xs font-medium">
-              {loading ? 'Finding nearby stops...' : `${stops.length} stops found`}
-            </p>
+            <h2 className="text-xl font-bold text-safora-800" style={{ fontFamily: 'Poppins, sans-serif' }}>GPS</h2>
+            <p className="text-safora-400 text-xs">Live location diagnostics</p>
           </div>
         </div>
 
-        {loading && (
-          <div className="flex items-center justify-center py-10">
-            <Loader2 size={24} className="animate-spin text-safora-500" />
-            <span className="ml-2 text-safora-400 text-sm">Searching nearby...</span>
-          </div>
-        )}
+        <div className="rounded-2xl p-4 mb-4 flex items-center gap-2" style={{ background: meta.bg, border: `1px solid ${meta.border}` }}>
+          {geo.gpsStatus === 'acquiring'
+            ? <Loader2 size={16} className="animate-spin" style={{ color: meta.color }} />
+            : <Navigation size={16} style={{ color: meta.color }} />}
+          <span className="text-sm font-semibold" style={{ color: meta.color }}>{meta.label}</span>
+          {geo.error && <span className="text-xs text-safora-400 ml-auto">{geo.error}</span>}
+        </div>
 
-        {error && (
-          <div className="p-4 bg-red-50 rounded-xl border border-red-100 text-center">
-            <p className="text-red-500 text-sm mb-3">{error}</p>
-            <button
-              onClick={retry}
-              className="px-4 py-2 bg-safora-600 text-white text-xs rounded-lg font-semibold hover:bg-safora-700 active:scale-95 transition-all"
-            >
-              Retry
-            </button>
-            {permissionDenied && (
-              <p className="mt-3 text-[11px] text-safora-500 leading-relaxed">
-                On iOS Safari: tap <strong>aA</strong> in the address bar →
-                <strong> Website Settings</strong> → set <strong>Location</strong> to <em>Allow</em>, then Retry.
-              </p>
-            )}
-          </div>
-        )}
-
-        {!loading && !error && stops.length === 0 && (
-          <div className="p-4 bg-amber-50 rounded-xl border border-amber-100 text-center">
-            <p className="text-amber-600 text-sm">No rest stops found within 10 km</p>
-          </div>
-        )}
-
-        <div className="space-y-3">
-          {stops.map((stop, i) => (
-            <motion.div key={i} initial={{ x: 30, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ delay: i * 0.05 }}
-              className="p-4 bg-white rounded-xl border border-safora-100 shadow-sm hover:shadow-md transition-shadow">
-              <div className="flex items-start justify-between mb-2">
-                <div className="flex-1 mr-2">
-                  <p className="text-sm font-semibold text-safora-800">{stop.name}</p>
-                  <p className="text-xs text-safora-400">{stop.type}</p>
-                </div>
-                <div className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-safora-50 shrink-0">
-                  <Fuel size={10} className="text-safora-500" />
-                  <span className="text-xs font-medium text-safora-600">{stop.type.split(' ')[0]}</span>
-                </div>
-              </div>
-              <div className="flex items-center justify-between">
-                <div className="flex gap-3">
-                  <span className="text-xs text-safora-500 flex items-center gap-1"><MapPin size={12} />{stop.distance}</span>
-                  <span className="text-xs text-safora-500 flex items-center gap-1"><Clock size={12} />{stop.time}</span>
-                </div>
-                <button onClick={() => handleNavigate(stop)} className="px-3 py-1.5 bg-safora-600 text-white text-xs rounded-lg font-medium hover:bg-safora-700 active:scale-95 transition-all flex items-center gap-1">
-                  <Navigation size={10} /> Navigate
-                </button>
-              </div>
-            </motion.div>
+        <div className="bg-white rounded-2xl border border-safora-100 shadow-sm divide-y divide-safora-50">
+          {rows.map((r) => (
+            <div key={r.label} className="flex items-center justify-between px-4 py-3">
+              <span className="text-safora-500 text-xs">{r.label}</span>
+              <span className="text-safora-800 text-sm font-mono font-medium">{r.value}</span>
+            </div>
           ))}
         </div>
       </div>
@@ -734,26 +545,11 @@ export function RestStopScreen({ nav }: { nav: Nav }) {
 }
 
 /* ============================================================
-   7. CRASH / ACCIDENT DETECTION — wired to emergency API
+   7. CRASH / ACCIDENT DETECTION â€” wired to emergency API
 ============================================================ */
-export function CrashDetectionScreen({ nav, onTriggerSOS, impactG = 0, activeTripId }: { nav: Nav; onTriggerSOS?: () => void; impactG?: number; activeTripId?: string }) {
+export function CrashDetectionScreen({ nav, onTriggerSOS, impactG = 0 }: { nav: Nav; onTriggerSOS?: () => void; impactG?: number }) {
   const [countdown, setCountdown] = useState(15)
   const firedRef = useRef(false)
-
-  // Persist a 'crash' TripEvent once on mount if we have an active trip
-  useEffect(() => {
-    if (!activeTripId) return
-    fetch(`/api/trips/${activeTripId}/events`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        type: 'crash',
-        severity: 'critical',
-        message: `Impact detected: ${impactG.toFixed(1)}G`,
-        data: { impactG },
-      }),
-    }).catch(() => { /* silent */ })
-  }, [activeTripId, impactG])
 
   useEffect(() => {
     if (countdown > 0) {
@@ -809,7 +605,7 @@ export function CrashDetectionScreen({ nav, onTriggerSOS, impactG = 0, activeTri
   )
 }
 
-// Crash detection hook — uses DeviceMotionEvent accelerometer
+// Crash detection hook â€” uses DeviceMotionEvent accelerometer
 export function useCrashDetection(enabled: boolean, onCrashDetected: (impactG: number) => void) {
   const lastAccel = useRef({ x: 0, y: 0, z: 0 })
   const highGCount = useRef(0)
@@ -875,18 +671,84 @@ export function useCrashDetection(enabled: boolean, onCrashDetected: (impactG: n
 }
 
 /* ============================================================
-   8. LIVE LOCATION SHARING — wired to contacts API
+   8. LIVE LOCATION SHARING â€” wired to contacts API
 ============================================================ */
-export function LiveLocationScreen({ nav, contacts }: { nav: Nav; contacts?: IEmergencyContact[] }) {
-  const [sharing, setSharing] = useState(true)
+export function LiveLocationScreen({ nav }: { nav: Nav }) {
   const [location, setLocation] = useState<{ lat: number; lng: number } | null>(null)
   const [address, setAddress] = useState('Getting location...')
-  const [shareToken, setShareToken] = useState<string | null>(null)
+  const [nearby, setNearby] = useState<NearbyStop[]>([])
+  const [nearbyLoading, setNearbyLoading] = useState(true)
+  const [nearbyError, setNearbyError] = useState('')
   const mapContainerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<any>(null)
   const markerRef = useRef<any>(null)
+  const nearbyFetchedRef = useRef(false)
 
-  // Live Leaflet map (OpenStreetMap tiles — free, no API key)
+  // Fetch nearby places once we have a first GPS fix (fires once, not on every update)
+  useEffect(() => {
+    if (!location || nearbyFetchedRef.current) return
+    nearbyFetchedRef.current = true
+    const { lat, lng } = location
+    ;(async () => {
+      try {
+        const radius = 3000
+        const query = `[out:json][timeout:10];(
+          node["amenity"="fuel"](around:${radius},${lat},${lng});
+          node["amenity"="cafe"](around:${radius},${lat},${lng});
+          node["amenity"="restaurant"](around:${radius},${lat},${lng});
+          node["amenity"="hospital"](around:${radius},${lat},${lng});
+          node["amenity"="pharmacy"](around:${radius},${lat},${lng});
+          node["amenity"="parking"](around:${radius},${lat},${lng});
+          node["amenity"="bank"](around:${radius},${lat},${lng});
+          node["amenity"="place_of_worship"](around:${radius},${lat},${lng});
+          node["amenity"="school"](around:${radius},${lat},${lng});
+        );out body 40;`
+        const data = await fetchOverpass(query)
+        const results: NearbyStop[] = data.elements
+          .map((el: any) => {
+            const dist = haversineDist(lat, lng, el.lat, el.lon)
+            const driveMin = Math.max(1, Math.round(dist / 0.6))
+            const type = getStopType(el.tags)
+            return {
+              name: el.tags?.name || type,
+              distance: dist < 1 ? `${Math.round(dist * 1000)} m` : `${Math.round(dist * 10) / 10} km`,
+              time: `${driveMin} min`,
+              type,
+              lat: el.lat,
+              lon: el.lon,
+            }
+          })
+          .sort((a: NearbyStop, b: NearbyStop) => parseFloat(a.distance) - parseFloat(b.distance))
+          .slice(0, 15)
+        setNearby(results)
+      } catch (err) {
+        console.error('[nearby] fetch failed:', err)
+        setNearbyError('Could not fetch nearby locations')
+      }
+      setNearbyLoading(false)
+    })()
+  }, [location])
+
+  const handleNavigateToNearby = (stop: NearbyStop) => {
+    const hasOrigin = location != null
+    const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
+    const isIOS = /iPad|iPhone|iPod/.test(ua) ||
+      (ua.includes('Macintosh') && typeof (navigator as any).maxTouchPoints === 'number' && (navigator as any).maxTouchPoints > 1)
+
+    let url: string
+    if (isIOS) {
+      const params = new URLSearchParams({ daddr: `${stop.lat},${stop.lon}`, dirflg: 'd' })
+      if (hasOrigin) params.set('saddr', `${location!.lat},${location!.lng}`)
+      url = `https://maps.apple.com/?${params.toString()}`
+    } else {
+      const params = new URLSearchParams({ api: '1', destination: `${stop.lat},${stop.lon}`, travelmode: 'driving' })
+      if (hasOrigin) params.set('origin', `${location!.lat},${location!.lng}`)
+      url = `https://www.google.com/maps/dir/?${params.toString()}`
+    }
+    try { window.location.assign(url) } catch { window.open(url, '_blank', 'noopener,noreferrer') }
+  }
+
+  // Live Leaflet map (OpenStreetMap tiles â€” free, no API key)
   useEffect(() => {
     if (!location || !mapContainerRef.current) return
     let cancelled = false
@@ -921,26 +783,16 @@ export function LiveLocationScreen({ nav, contacts }: { nav: Nav; contacts?: IEm
   // Tear down the map on unmount
   useEffect(() => () => { mapRef.current?.remove(); mapRef.current = null }, [])
 
-  // Mint a share token when sharing is enabled, deactivate when off
+  // The Nearby Locations list loading in below shifts page layout — Leaflet caches
+  // its container size at creation, so it needs to be told to redraw or it can go
+  // blank/misaligned once that content pushes things around.
   useEffect(() => {
-    if (!sharing) {
-      setShareToken(null)
-      fetch('/api/location/share', { method: 'DELETE' }).catch(() => { /* silent */ })
-      return
-    }
-    let alive = true
-    fetch('/api/location/share', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ttlHours: 6 }),
-    })
-      .then(r => r.json())
-      .then(j => { if (alive && j.success) setShareToken(j.data.token) })
-      .catch(() => { /* silent */ })
-    return () => { alive = false }
-  }, [sharing])
+    if (nearbyLoading) return
+    const t = setTimeout(() => mapRef.current?.invalidateSize(), 100)
+    return () => clearTimeout(t)
+  }, [nearbyLoading])
 
-  // Get real GPS location and stream to share endpoint
+  // Get real GPS location for the map + nearby-locations search
   useEffect(() => {
     if (!navigator.geolocation) {
       setAddress('Geolocation not supported')
@@ -962,60 +814,12 @@ export function LiveLocationScreen({ nav, contacts }: { nav: Nav; contacts?: IEm
         } catch {
           setAddress(`${latitude.toFixed(4)}, ${longitude.toFixed(4)}`)
         }
-        // Send location to active-trip endpoint and to the share endpoint
-        if (sharing) {
-          try {
-            await Promise.all([
-              fetch('/api/location', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ lat: latitude, lng: longitude }),
-              }),
-              fetch('/api/location/share', {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ lat: latitude, lng: longitude }),
-              }),
-            ])
-          } catch { /* silent */ }
-        }
       },
       () => setAddress('Location permission denied'),
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
     )
     return () => navigator.geolocation.clearWatch(watchId)
-  }, [sharing])
-
-  const displayContacts = contacts && contacts.length > 0
-    ? contacts.map(c => ({ name: c.name, sharing: c.shareLocation }))
-    : []
-
-  const handleToggleSharing = async () => {
-    setSharing(!sharing)
-    try {
-      await fetch('/api/location', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ locationSharing: !sharing }),
-      })
-    } catch { /* silent */ }
-  }
-
-  const handleShareLink = () => {
-    // Prefer the live SAFORA share link (auto-updating) when available
-    const shareUrl = shareToken
-      ? `${window.location.origin}/share/${shareToken}`
-      : location
-        ? `https://www.google.com/maps?q=${location.lat},${location.lng}`
-        : null
-    if (!shareUrl) return
-    if (navigator.share) {
-      navigator.share({ title: 'My Live Location - SAFORA', url: shareUrl })
-    } else {
-      navigator.clipboard.writeText(shareUrl)
-      alert('Location link copied!')
-    }
-  }
+  }, [])
 
   return (
     <motion.div {...pageAnim} className="flex-1 bg-safora-screen flex flex-col relative">
@@ -1033,7 +837,7 @@ export function LiveLocationScreen({ nav, contacts }: { nav: Nav; contacts?: IEm
               <motion.div animate={{ y: [0, -6, 0] }} transition={{ duration: 2, repeat: Infinity }} className="z-10">
                 <Navigation size={36} className="text-safora-600" />
               </motion.div>
-              <p className="text-safora-600 text-xs font-medium mt-2 z-10">Locating you…</p>
+              <p className="text-safora-600 text-xs font-medium mt-2 z-10">Locating youâ€¦</p>
               <p className="text-safora-400 text-[10px] z-10">{address}</p>
             </div>
           )}
@@ -1044,42 +848,47 @@ export function LiveLocationScreen({ nav, contacts }: { nav: Nav; contacts?: IEm
           )}
         </div>
 
-        {/* Prominent share-link button */}
-        <button onClick={handleShareLink} disabled={!location}
-          className="w-full mb-5 flex items-center justify-center gap-2 py-3 rounded-xl bg-safora-600 text-white text-sm font-semibold shadow-sm hover:bg-safora-700 active:scale-[0.99] transition disabled:opacity-50">
-          <Share2 size={16} /> Share Live Location Link
-        </button>
-        <div className="flex items-center justify-between p-4 bg-white rounded-xl border border-safora-100 shadow-sm mb-4">
-          <div className="flex items-center gap-3">
-            <Share2 size={18} className="text-safora-600" />
-            <div>
-              <p className="text-sm font-medium text-safora-800">Share Location</p>
-              <p className="text-xs text-safora-400">With emergency contacts</p>
-            </div>
+        <h3 className="text-sm font-semibold text-safora-700 mb-3">Nearby Locations</h3>
+        {nearbyLoading && (
+          <div className="flex items-center justify-center py-8">
+            <Loader2 size={20} className="animate-spin text-safora-500" />
+            <span className="ml-2 text-safora-400 text-sm">Searching nearby...</span>
           </div>
-          <button className={`toggle-track ${sharing ? 'active' : ''}`} onClick={handleToggleSharing}>
-            <div className="toggle-thumb" />
-          </button>
-        </div>
-        <h3 className="text-sm font-semibold text-safora-700 mb-3">Sharing With</h3>
-        {displayContacts.length === 0 && (
+        )}
+        {!nearbyLoading && nearbyError && (
+          <div className="p-4 bg-red-50 rounded-xl border border-red-100 text-center mb-3">
+            <p className="text-red-500 text-xs">{nearbyError}</p>
+          </div>
+        )}
+        {!nearbyLoading && !nearbyError && nearby.length === 0 && (
           <div className="p-4 bg-amber-50 rounded-xl border border-amber-100 mb-3">
-            <p className="text-amber-600 text-xs text-center">No emergency contacts added yet. Add contacts from Settings.</p>
+            <p className="text-amber-600 text-xs text-center">No nearby locations found within 3 km</p>
           </div>
         )}
         <div className="space-y-2.5">
-          {displayContacts.map((c, i) => (
-            <div key={i} className="flex items-center justify-between p-3.5 bg-white rounded-xl border border-safora-100">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-full bg-safora-100 flex items-center justify-center text-sm">
-                  {c.name[0]}
+          {nearby.map((stop, i) => (
+            <motion.div key={i} initial={{ x: 20, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ delay: i * 0.04 }}
+              className="p-3.5 bg-white rounded-xl border border-safora-100 shadow-sm">
+              <div className="flex items-start justify-between mb-2">
+                <div className="flex-1 mr-2">
+                  <p className="text-sm font-semibold text-safora-800">{stop.name}</p>
+                  <p className="text-xs text-safora-400">{stop.type}</p>
                 </div>
-                <span className="text-sm font-medium text-safora-800">{c.name}</span>
+                <div className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-safora-50 shrink-0">
+                  <Fuel size={10} className="text-safora-500" />
+                  <span className="text-xs font-medium text-safora-600">{stop.type.split(' ')[0]}</span>
+                </div>
               </div>
-              <div className={`px-2.5 py-1 rounded-full text-xs font-medium ${c.sharing && sharing ? 'bg-green-50 text-green-600' : 'bg-gray-100 text-gray-400'}`}>
-                {c.sharing && sharing ? 'Active' : 'Off'}
+              <div className="flex items-center justify-between">
+                <div className="flex gap-3">
+                  <span className="text-xs text-safora-500 flex items-center gap-1"><MapPin size={12} />{stop.distance}</span>
+                  <span className="text-xs text-safora-500 flex items-center gap-1"><Clock size={12} />{stop.time}</span>
+                </div>
+                <button onClick={() => handleNavigateToNearby(stop)} className="px-3 py-1.5 bg-safora-600 text-white text-xs rounded-lg font-medium hover:bg-safora-700 active:scale-95 transition-all flex items-center gap-1">
+                  <Navigation size={10} /> Navigate
+                </button>
               </div>
-            </div>
+            </motion.div>
           ))}
         </div>
       </div>
@@ -1105,22 +914,22 @@ export function HelpScreen({ nav, lang = 'en' }: { nav: Nav; lang?: string }) {
     <motion.div {...pageAnim} className="flex-1 bg-safora-screen flex flex-col relative">
       <div className="flex-1 flex flex-col px-6 pt-6 pb-24 overflow-y-auto">
         <button onClick={() => nav('settings')} className="flex items-center gap-1 text-safora-500 text-sm mb-6 hover:text-safora-700 transition-colors w-fit">
-          <ArrowLeft size={16} /> Settings
+          <ArrowLeft size={16} /> {t('settings', lang)}
         </button>
-        <h2 className="text-xl font-bold text-safora-800 mb-5" style={{ fontFamily: 'Poppins, sans-serif' }}>Help & Support</h2>
+        <h2 className="text-xl font-bold text-safora-800 mb-5" style={{ fontFamily: 'Poppins, sans-serif' }}>{t('help', lang)}</h2>
         <div className="bg-gradient-to-r from-safora-700 to-safora-500 rounded-2xl p-4 mb-5">
-          <p className="text-white font-semibold text-sm mb-1">Need Help?</p>
-          <p className="text-white/60 text-xs mb-3">Our support team is available 24/7</p>
+          <p className="text-white font-semibold text-sm mb-1">{t('needHelp', lang)}</p>
+          <p className="text-white/60 text-xs mb-3">{t('supportAvailable', lang)}</p>
           <div className="flex gap-2">
             <button onClick={() => nav('ai-chat')} className="flex-1 py-2.5 bg-white/20 rounded-xl text-white text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-white/30 transition-colors">
-              <MessageCircle size={14} /> Live Chat
+              <MessageCircle size={14} /> {t('liveChat', lang)}
             </button>
             <button onClick={() => window.open('tel:+921234567890')} className="flex-1 py-2.5 bg-white/20 rounded-xl text-white text-xs font-medium flex items-center justify-center gap-1.5 hover:bg-white/30 transition-colors">
-              <Phone size={14} /> Call Us
+              <Phone size={14} /> {t('callUs', lang)}
             </button>
           </div>
         </div>
-        <h3 className="text-sm font-semibold text-safora-700 mb-3">Frequently Asked Questions</h3>
+        <h3 className="text-sm font-semibold text-safora-700 mb-3">{t('faq', lang)}</h3>
         <div className="space-y-2.5">
           {faqs.map((faq, i) => (
             <motion.div key={i} initial={{ y: 10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: i * 0.06 }}
@@ -1138,7 +947,7 @@ export function HelpScreen({ nav, lang = 'en' }: { nav: Nav; lang?: string }) {
           ))}
         </div>
       </div>
-      <BottomNav active="settings" onNavigate={(s) => nav(s)} />
+      <BottomNav active="settings" onNavigate={(s) => nav(s)} lang={lang} />
     </motion.div>
   )
 }
@@ -1151,24 +960,24 @@ export function AboutScreen({ nav, lang = 'en' }: { nav: Nav; lang?: string }) {
     <motion.div {...pageAnim} className="flex-1 bg-safora-screen flex flex-col relative">
       <div className="flex-1 flex flex-col px-6 pt-6 pb-24 overflow-y-auto">
         <button onClick={() => nav('settings')} className="flex items-center gap-1 text-safora-500 text-sm mb-6 hover:text-safora-700 transition-colors w-fit">
-          <ArrowLeft size={16} /> Settings
+          <ArrowLeft size={16} /> {t('settings', lang)}
         </button>
         <div className="flex flex-col items-center mb-8">
           <div className="w-24 h-24 rounded-3xl bg-gradient-to-br from-safora-100 to-safora-200 flex items-center justify-center mb-4 shadow-lg border border-safora-200">
             <LogoIcon size={70} variant="dark" />
           </div>
           <Logo size="md" variant="dark" />
-          <p className="text-safora-400 text-xs mt-1">Version 1.0.0</p>
+          <p className="text-safora-400 text-xs mt-1">{t('version', lang)} 1.0.0</p>
         </div>
         <p className="text-safora-500 text-sm text-center mb-8 leading-relaxed">
-          SAFORA is an AI-powered road safety companion that monitors your driving, detects drowsiness, and ensures your safety on every journey.
+          {t('saforaDesc', lang)}
         </p>
         <div className="space-y-2.5">
           {[
-            { label: 'Privacy Policy', icon: FileText, action: () => nav('privacy-policy') },
-            { label: 'Terms of Service', icon: FileText, action: () => nav('terms-of-service') },
-            { label: 'Open Source Licenses', icon: ExternalLink, action: () => window.open('https://github.com/search?q=safora&type=repositories', '_blank') },
-            { label: 'Rate This App', icon: Star, action: () => { if (typeof window !== 'undefined') { try { (window as any).open('market://details?id=com.safora.app', '_blank') } catch { alert('Thank you for wanting to rate SAFORA!') } } } },
+            { label: t('privacyPolicy', lang), icon: FileText, action: () => nav('privacy-policy') },
+            { label: t('termsOfService', lang), icon: FileText, action: () => nav('terms-of-service') },
+            { label: t('openSourceLicenses', lang), icon: ExternalLink, action: () => window.open('https://github.com/search?q=safora&type=repositories', '_blank') },
+            { label: t('rateApp', lang), icon: Star, action: () => { if (typeof window !== 'undefined') { try { (window as any).open('market://details?id=com.safora.app', '_blank') } catch { /* no store available */ } } } },
           ].map((item, i) => (
             <button key={i} onClick={item.action} className="w-full flex items-center gap-4 p-4 bg-white rounded-xl border border-safora-100 shadow-sm hover:shadow-md transition-shadow">
               <item.icon size={18} className="text-safora-500" />
@@ -1184,7 +993,7 @@ export function AboutScreen({ nav, lang = 'en' }: { nav: Nav; lang?: string }) {
 }
 
 /* ============================================================
-   11. CHANGE PASSWORD — wired to real API
+   11. CHANGE PASSWORD â€” wired to real API
 ============================================================ */
 export function ChangePasswordScreen({ nav }: { nav: Nav }) {
   const [show, setShow] = useState({ old: false, new1: false, new2: false })
@@ -1285,18 +1094,15 @@ export function ChangePasswordScreen({ nav }: { nav: Nav }) {
 }
 
 /* ============================================================
-   12. LANGUAGE SELECTION — wired to settings API
+   12. LANGUAGE SELECTION â€” wired to settings API
 ============================================================ */
 export function LanguageScreen({ nav, settings, onSave }: { nav: Nav; settings?: IUserSettings | null; onSave?: (data: Partial<IUserSettings>) => Promise<any> }) {
   const [selected, setSelected] = useState(settings?.language || 'en')
+  const currentLang = selected || settings?.language || 'en'
 
   const languages = [
     { code: 'en', name: 'English', native: 'English', flag: '🇬🇧' },
     { code: 'ur', name: 'Urdu', native: 'اردو', flag: '🇵🇰' },
-    { code: 'ar', name: 'Arabic', native: 'العربية', flag: '🇸🇦' },
-    { code: 'hi', name: 'Hindi', native: 'हिन्दी', flag: '🇮🇳' },
-    { code: 'zh', name: 'Chinese', native: '中文', flag: '🇨🇳' },
-    { code: 'es', name: 'Spanish', native: 'Español', flag: '🇪🇸' },
   ]
 
   const handleSave = async () => {
@@ -1319,11 +1125,11 @@ export function LanguageScreen({ nav, settings, onSave }: { nav: Nav; settings?:
     <motion.div {...pageAnim} className="flex-1 bg-safora-screen flex flex-col relative">
       <div className="flex-1 flex flex-col px-6 pt-6 pb-24 overflow-y-auto">
         <button onClick={() => nav('settings')} className="flex items-center gap-1 text-safora-500 text-sm mb-6 hover:text-safora-700 transition-colors w-fit">
-          <ArrowLeft size={16} /> Settings
+          <ArrowLeft size={16} /> {t('settings', currentLang)}
         </button>
         <div className="flex items-center gap-3 mb-6">
           <Globe size={22} className="text-safora-600" />
-          <h2 className="text-xl font-bold text-safora-800" style={{ fontFamily: 'Poppins, sans-serif' }}>Language</h2>
+          <h2 className="text-xl font-bold text-safora-800" style={{ fontFamily: 'Poppins, sans-serif' }}>{t('language', currentLang)}</h2>
         </div>
         <div className="space-y-2.5">
           {languages.map((lang, i) => (
@@ -1344,9 +1150,9 @@ export function LanguageScreen({ nav, settings, onSave }: { nav: Nav; settings?:
             </motion.button>
           ))}
         </div>
-        <button className="btn-primary mt-6" onClick={handleSave}>Save Language</button>
+        <button className="btn-primary mt-6" onClick={handleSave}>{t('save', currentLang)}</button>
       </div>
-      <BottomNav active="settings" onNavigate={(s) => nav(s)} />
+      <BottomNav active="settings" onNavigate={(s) => nav(s)} lang={currentLang} />
     </motion.div>
   )
 }
@@ -1424,39 +1230,30 @@ export function HighSpeedAlertScreen({ nav, currentSpeed = 0, speedLimit = 80, o
 }
 
 /* ============================================================
-   14. ADD EMERGENCY CONTACT — wired to real API
+   14. ADD EMERGENCY CONTACT â€” wired to real API
 ============================================================ */
 export function AddContactScreen({ nav, editingContact, onSave, loading }: { nav: Nav; editingContact?: IEmergencyContact | null; onSave?: (data: Partial<IEmergencyContact>) => Promise<void>; loading?: boolean }) {
   const [saved, setSaved] = useState(false)
   const [name, setName] = useState(editingContact?.name || '')
   const [phone, setPhone] = useState(editingContact?.phone || '')
-  const [relationship, setRelationship] = useState(editingContact?.relationship || '')
-  const [priority, setPriority] = useState(editingContact?.priority || 0)
   const [alertSms, setAlertSms] = useState(editingContact?.alertSms ?? true)
-  const [shareLoc, setShareLoc] = useState(editingContact?.shareLocation ?? true)
   const [phoneError, setPhoneError] = useState('')
 
   useEffect(() => {
     if (editingContact) {
       setName(editingContact.name || '')
       setPhone(editingContact.phone || '')
-      setRelationship(editingContact.relationship || '')
-      setPriority(editingContact.priority || 0)
       setAlertSms(editingContact.alertSms ?? true)
-      setShareLoc(editingContact.shareLocation ?? true)
     } else {
       setName('')
       setPhone('')
-      setRelationship('')
-      setPriority(0)
       setAlertSms(true)
-      setShareLoc(true)
     }
   }, [editingContact])
 
   const handleSave = async () => {
     if (!name.trim()) return
-    // Validate phone: 9–13 digits once non-digits are stripped (local or international)
+    // Validate phone: 9â€“13 digits once non-digits are stripped (local or international)
     const digits = phone.replace(/\D/g, '').replace(/^0+/, '')
     if (digits.length < 9 || digits.length > 13) {
       setPhoneError('Enter a valid phone number (e.g. 3XX XXXXXXX)')
@@ -1467,7 +1264,7 @@ export function AddContactScreen({ nav, editingContact, onSave, loading }: { nav
     const normalized = phone.trim().startsWith('+') ? phone.trim() : `+92${digits}`
     try {
       if (onSave) {
-        await onSave({ name, phone: normalized, relationship, priority, alertSms, shareLocation: shareLoc })
+        await onSave({ name, phone: normalized, alertSms })
       }
       setSaved(true)
     } catch {
@@ -1510,24 +1307,6 @@ export function AddContactScreen({ nav, editingContact, onSave, loading }: { nav
               </div>
               {phoneError && <p className="text-red-500 text-xs mt-1.5">{phoneError}</p>}
             </div>
-            <div>
-              <label className="text-xs font-medium text-safora-500 mb-1.5 block">Relationship</label>
-              <div className="relative">
-                <Star className="absolute left-3.5 top-1/2 -translate-y-1/2 text-safora-400" size={18} />
-                <input type="text" placeholder="e.g. Sister, Father, Friend" className="safora-input" value={relationship} onChange={e => setRelationship(e.target.value)} />
-              </div>
-            </div>
-            <div>
-              <label className="text-xs font-medium text-safora-500 mb-1.5 block">Priority Level</label>
-              <div className="flex gap-2">
-                {['Primary', 'Secondary', 'Backup'].map((p, i) => (
-                  <button key={p} onClick={() => setPriority(2 - i)} className={`flex-1 py-3 rounded-xl text-xs font-medium transition-all ${(2 - i) === priority ? 'bg-safora-600 text-white shadow-md' : 'bg-white text-safora-500 border border-safora-200 hover:border-safora-400'
-                    }`}>
-                    {p}
-                  </button>
-                ))}
-              </div>
-            </div>
             <div className="space-y-3 mt-2">
               <div className="flex items-center justify-between p-4 bg-white rounded-xl border border-safora-100">
                 <div className="flex items-center gap-3">
@@ -1535,13 +1314,6 @@ export function AddContactScreen({ nav, editingContact, onSave, loading }: { nav
                   <span className="text-sm font-medium text-safora-800">Send Alert SMS</span>
                 </div>
                 <button onClick={() => setAlertSms(!alertSms)} className={`toggle-track ${alertSms ? 'active' : ''}`}><div className="toggle-thumb" /></button>
-              </div>
-              <div className="flex items-center justify-between p-4 bg-white rounded-xl border border-safora-100">
-                <div className="flex items-center gap-3">
-                  <Share2 size={16} className="text-safora-600" />
-                  <span className="text-sm font-medium text-safora-800">Share Live Location</span>
-                </div>
-                <button onClick={() => setShareLoc(!shareLoc)} className={`toggle-track ${shareLoc ? 'active' : ''}`}><div className="toggle-thumb" /></button>
               </div>
             </div>
             <button className="btn-primary mt-4 flex items-center justify-center gap-2" onClick={handleSave} disabled={loading || !name.trim() || !phone.trim()}>
@@ -1569,605 +1341,3 @@ export function AddContactScreen({ nav, editingContact, onSave, loading }: { nav
   )
 }
 
-/* ============================================================
-   15. CAMERA MONITORING SCREEN
-============================================================ */
-export function MonitoringScreen({ nav, activeTrip, onEndTrip, onCancelTrip, onTriggerSOS, geoSpeed = 0, geoDistance = 0, geoTopSpeed = 0, speedLimit = 80, notifSettings, sendNotification, simulate = false, onToggleSimulate, onSimulateCrash }: { nav: Nav; activeTrip?: any; onEndTrip?: () => void; onCancelTrip?: () => void; onTriggerSOS?: () => void; geoSpeed?: number; geoDistance?: number; geoTopSpeed?: number; speedLimit?: number; notifSettings?: { drowsiness?: boolean; speed?: boolean; emergency?: boolean; sound?: boolean }; sendNotification?: (title: string, options?: { body?: string; tag?: string }) => void; simulate?: boolean; onToggleSimulate?: () => void; onSimulateCrash?: () => void }) {
-  const videoRef = useRef<HTMLVideoElement>(null)
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const [cameraActive, setCameraActive] = useState(false)
-  const [cameraError, setCameraError] = useState<string>('')
-  const [timer, setTimer] = useState(0)
-  const speed = geoSpeed
-  const [aiConnected, setAiConnected] = useState(false)
-  const [alertState, setAlertState] = useState<'none' | 'drowsy' | 'distraction' | 'drunk'>('none')
-  const [alertCount, setAlertCount] = useState({ drowsy: 0, distraction: 0, drunk: 0 })
-  const [showAlert, setShowAlert] = useState(false)
-  const alertTriggeredRef = useRef(false)
-  const [aiData, setAiData] = useState({
-    mood: 'Connecting...',
-    moodEmoji: '⏳',
-    alertness: '--',
-    eyes: '--',
-    confidence: 0,
-  })
-
-  // Drowsy (sleeping) escalation: warn first, then count down to an automatic
-  // emergency call if the driver stays unresponsive. Two-stage, time-based.
-  const WARN_UP_SEC = 5          // pure-warning phase before the countdown starts
-  const CALL_COUNTDOWN_SEC = 20  // countdown to the emergency call
-  const [callCountdown, setCallCountdown] = useState<number | null>(null) // null = not counting yet
-  const escIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
-
-  // Configurable via NEXT_PUBLIC_AI_SERVER_URL; otherwise localhost in dev, hosted demo in prod.
-  const AI_SERVER =
-    process.env.NEXT_PUBLIC_AI_SERVER_URL ||
-    (typeof window !== 'undefined' && window.location.hostname === 'localhost'
-      ? 'http://localhost:8000'
-      : 'https://mudassirkhan3232-safora-ai.hf.space')
-
-  // Start camera
-  const startCamera = async () => {
-    setCameraActive(false)
-    setCameraError('')
-
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-      setCameraError('This browser does not support camera access.')
-      return
-    }
-
-    const tryStream = async (constraints: MediaStreamConstraints) => {
-      const stream = await navigator.mediaDevices.getUserMedia(constraints)
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream
-        await videoRef.current.play().catch(() => { /* autoplay quirks */ })
-        setCameraActive(true)
-      }
-    }
-
-    try {
-      await tryStream({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } })
-    } catch (e: any) {
-      console.error('Camera error, trying fallback:', e)
-      try {
-        await tryStream({ video: true })
-      } catch (e2: any) {
-        const name = e2?.name || e?.name || ''
-        let msg: string
-        if (name === 'NotAllowedError' || name === 'SecurityError') {
-          msg = 'Camera permission denied. Tap aA in the address bar → Website Settings → Camera → Allow.'
-        } else if (name === 'NotFoundError' || name === 'OverconstrainedError') {
-          msg = 'No camera found. iOS Simulator: open Simulator menu → Features → Camera → choose a source.'
-        } else if (name === 'NotReadableError' || name === 'AbortError') {
-          msg = 'Camera is busy or unavailable. Close other apps using it and tap Restart Camera.'
-        } else {
-          msg = `Camera unavailable${name ? ` (${name})` : ''}. Tap Restart Camera.`
-        }
-        setCameraError(msg)
-      }
-    }
-  }
-
-  useEffect(() => {
-    startCamera()
-    return () => {
-      if (videoRef.current && videoRef.current.srcObject) {
-        const stream = videoRef.current.srcObject as MediaStream
-        stream.getTracks().forEach(t => t.stop())
-      }
-    }
-  }, [])
-
-  // Check AI server health
-  useEffect(() => {
-    const checkHealth = async () => {
-      try {
-        const res = await fetch(`${AI_SERVER}/health`)
-        const data = await res.json()
-        setAiConnected(data.model_loaded === true)
-      } catch {
-        setAiConnected(false)
-      }
-    }
-    checkHealth()
-    const interval = setInterval(checkHealth, 10000)
-    return () => clearInterval(interval)
-  }, [])
-
-  // Timer
-  useEffect(() => {
-    const t = setInterval(() => setTimer(s => s + 1), 1000)
-    return () => clearInterval(t)
-  }, [])
-
-  // Send frames to AI server for prediction
-  useEffect(() => {
-    if (!cameraActive) return
-    let running = true
-
-    const captureAndPredict = async () => {
-      while (running) {
-        if (videoRef.current && canvasRef.current) {
-          const video = videoRef.current
-          const canvas = canvasRef.current
-          canvas.width = 320
-          canvas.height = 240
-          const ctx = canvas.getContext('2d')
-          if (ctx && video.readyState >= 2) {
-            ctx.drawImage(video, 0, 0, 320, 240)
-            const base64 = canvas.toDataURL('image/jpeg', 0.6)
-
-            try {
-              const res = await fetch(`${AI_SERVER}/predict`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ image: base64 }),
-              })
-              const data = await res.json()
-              if (data.success) {
-                setAiConnected(true)
-                setAiData({
-                  mood: data.mood,
-                  moodEmoji: data.emoji,
-                  alertness: data.alertness,
-                  eyes: data.eyes,
-                  confidence: data.confidence,
-                })
-
-                // Alert logic based on detection
-                const prediction = data.prediction as string
-                if (prediction === 'drunk' || prediction === 'drowsy' || prediction === 'distraction') {
-                  setAlertCount(prev => {
-                    const newCount = { ...prev, [prediction]: (prev[prediction as keyof typeof prev] || 0) + 1 }
-
-                    // DRUNK: 5 consecutive = immediate SOS (always active — safety critical)
-                    if (prediction === 'drunk' && newCount.drunk >= 5 && !alertTriggeredRef.current) {
-                      alertTriggeredRef.current = true
-                      setAlertState('drunk')
-                      setShowAlert(true)
-                      if (sendNotification && notifSettings?.emergency !== false) {
-                        sendNotification('IMPAIRED DRIVING DETECTED', { body: 'Emergency contacts will be notified.', tag: 'drunk-alert' })
-                      }
-                    }
-                    // DROWSY: 5 consecutive = drowsy alert (respects setting)
-                    else if (prediction === 'drowsy' && newCount.drowsy >= 5 && notifSettings?.drowsiness !== false) {
-                      setAlertState('drowsy')
-                      setShowAlert(true)
-                      newCount.drowsy = 0
-                      if (sendNotification) {
-                        sendNotification('Drowsiness Detected', { body: 'You appear tired. Please take a break.', tag: 'drowsy-alert' })
-                      }
-                    }
-                    // DISTRACTION: 4 consecutive = distraction alert (respects setting)
-                    else if (prediction === 'distraction' && newCount.distraction >= 4 && notifSettings?.drowsiness !== false) {
-                      setAlertState('distraction')
-                      setShowAlert(true)
-                      newCount.distraction = 0
-                      if (sendNotification) {
-                        sendNotification('Distraction Detected', { body: 'Please keep your eyes on the road!', tag: 'distraction-alert' })
-                      }
-                    }
-                    return newCount
-                  })
-                } else {
-                  // Normal - reset counters
-                  setAlertCount({ drowsy: 0, distraction: 0, drunk: 0 })
-                  if (alertState !== 'drunk') {
-                    setAlertState('none')
-                  }
-                }
-              }
-            } catch {
-              setAiConnected(false)
-            }
-          }
-        }
-        // Wait 500ms between frames (~2 FPS to keep it light)
-        await new Promise(r => setTimeout(r, 500))
-      }
-    }
-
-    captureAndPredict()
-    return () => { running = false }
-  }, [cameraActive]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Drunk auto-SOS: trigger after 5 seconds if not dismissed
-  useEffect(() => {
-    if (alertState === 'drunk' && showAlert) {
-      const t = setTimeout(() => {
-        if (onTriggerSOS) onTriggerSOS()
-        nav('emergency-call')
-      }, 5000)
-      return () => clearTimeout(t)
-    }
-  }, [alertState, showAlert]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Drowsy (sleeping) escalation — Stage 1: warn for WARN_UP_SEC, then Stage 2:
-  // a CALL_COUNTDOWN_SEC countdown to an automatic emergency call. Dismissing the
-  // alert or returning to safe driving (alertState → 'none') cancels it.
-  useEffect(() => {
-    const clear = () => {
-      if (escIntervalRef.current) { clearInterval(escIntervalRef.current); escIntervalRef.current = null }
-    }
-    if (alertState !== 'drowsy' || !showAlert) {
-      clear()
-      setCallCountdown(null)
-      return
-    }
-    setCallCountdown(null) // Stage 1: warn-up (no countdown shown yet)
-    const warmup = setTimeout(() => {
-      let left = CALL_COUNTDOWN_SEC
-      setCallCountdown(left)
-      escIntervalRef.current = setInterval(() => {
-        left -= 1
-        if (left <= 0) {
-          clear()
-          setCallCountdown(0)
-          // Unresponsive sleeping driver → place the emergency call.
-          // The emergency-call screen fires the call (forceCall) on mount.
-          nav('emergency-call')
-        } else {
-          setCallCountdown(left)
-        }
-      }, 1000)
-    }, WARN_UP_SEC * 1000)
-    return () => { clearTimeout(warmup); clear() }
-  }, [alertState, showAlert]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Play alert sound (respects sound setting)
-  useEffect(() => {
-    if (showAlert && alertState !== 'none' && notifSettings?.sound !== false) {
-      try {
-        const ctx = new (window.AudioContext || (window as any).webkitAudioContext)()
-        const osc = ctx.createOscillator()
-        const gain = ctx.createGain()
-        osc.connect(gain)
-        gain.connect(ctx.destination)
-        osc.frequency.value = alertState === 'drunk' ? 880 : alertState === 'drowsy' ? 520 : 660
-        gain.gain.value = 0.3
-        osc.start()
-        setTimeout(() => { osc.stop(); ctx.close() }, alertState === 'drunk' ? 2000 : 1000)
-      } catch { /* silent */ }
-    }
-  }, [showAlert, alertState, notifSettings?.sound])
-
-  const formatTime = (s: number) => {
-    const m = Math.floor(s / 60)
-    const sec = s % 60
-    return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`
-  }
-
-  const maxSpeedGauge = Math.max(140, geoTopSpeed + 20, speed + 20) // dynamic max based on actual speed
-  // speedLimit comes from the user's settings (prop), defaulting to 80 km/h
-  const speedPercent = Math.min((speed / maxSpeedGauge) * 100, 100)
-  const speedLimitPercent = (speedLimit / maxSpeedGauge) * 100
-
-  const handleStop = async () => {
-    if (!confirm('End this trip and save the summary?')) return
-    if (onEndTrip) await onEndTrip()
-    nav('trip-summary')
-  }
-
-  const handleDiscard = () => {
-    if (!confirm('Discard this trip? It will be cancelled and not saved to your history.')) return
-    if (onCancelTrip) onCancelTrip()
-    else nav('dashboard')
-  }
-
-  return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-      className="flex-1 flex flex-col bg-gray-900 relative overflow-hidden">
-
-      {/* Camera Feed */}
-      <div className="relative flex-1 min-h-[50%]">
-        <video
-          ref={videoRef}
-          autoPlay
-          playsInline
-          muted
-          className="w-full h-full object-cover"
-          style={{ transform: 'scaleX(-1)' }}
-        />
-
-        {!cameraActive && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-gray-800 px-6 text-center">
-            {cameraError ? (
-              <>
-                <AlertTriangle size={28} className="text-amber-400 mb-2" />
-                <p className="text-amber-200 text-sm font-medium mb-2">Camera unavailable</p>
-                <p className="text-gray-400 text-xs leading-relaxed mb-3">{cameraError}</p>
-                <button
-                  onClick={startCamera}
-                  className="px-4 py-2 bg-safora-600 text-white text-xs rounded-lg font-semibold hover:bg-safora-700 active:scale-95 transition-all"
-                >
-                  Restart Camera
-                </button>
-              </>
-            ) : (
-              <>
-                <Loader2 size={20} className="animate-spin text-safora-400 mb-2" />
-                <p className="text-gray-400 text-sm">Starting camera...</p>
-              </>
-            )}
-          </div>
-        )}
-
-        {/* Face Detection Box */}
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-          <motion.div
-            animate={{ scale: [1, 1.02, 1] }}
-            transition={{ duration: 2, repeat: Infinity }}
-            className="w-44 h-44 relative"
-          >
-            {/* Corner brackets - color changes based on detection */}
-            {(() => {
-              const boxColor = alertState === 'drunk' ? 'border-red-500' : alertState === 'drowsy' ? 'border-amber-400' : alertState === 'distraction' ? 'border-orange-400' : 'border-green-400'
-              return (
-                <>
-                  <div className={`absolute top-0 left-0 w-8 h-8 border-t-[3px] border-l-[3px] ${boxColor} rounded-tl-lg`} />
-                  <div className={`absolute top-0 right-0 w-8 h-8 border-t-[3px] border-r-[3px] ${boxColor} rounded-tr-lg`} />
-                  <div className={`absolute bottom-0 left-0 w-8 h-8 border-b-[3px] border-l-[3px] ${boxColor} rounded-bl-lg`} />
-                  <div className={`absolute bottom-0 right-0 w-8 h-8 border-b-[3px] border-r-[3px] ${boxColor} rounded-br-lg`} />
-                </>
-              )
-            })()}
-          </motion.div>
-        </div>
-
-        {/* Scan line */}
-        <motion.div
-          animate={{ y: ['0%', '100%', '0%'] }}
-          transition={{ duration: 3, repeat: Infinity, ease: 'linear' }}
-          className="absolute left-[20%] right-[20%] h-[2px] bg-gradient-to-r from-transparent via-blue-400/60 to-transparent pointer-events-none"
-          style={{ top: '30%' }}
-        />
-
-        {/* Top overlay */}
-        <div className="absolute top-0 left-0 right-0 p-4 flex items-center justify-between">
-          <button onClick={() => nav('dashboard')} className="w-10 h-10 rounded-full bg-black/40 backdrop-blur flex items-center justify-center">
-            <ArrowLeft size={20} className="text-white" />
-          </button>
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/40 backdrop-blur">
-            <div className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
-            <span className="text-red-400 text-xs font-bold">REC</span>
-            <span className="text-white text-xs font-mono">{formatTime(timer)}</span>
-          </div>
-          <button className="w-10 h-10 rounded-full bg-black/40 backdrop-blur flex items-center justify-center">
-            <Settings size={20} className="text-white" />
-          </button>
-        </div>
-
-        <div className="absolute bottom-3 left-3 flex flex-col gap-2">
-          {/* AI Confidence Badge */}
-          <div className="px-3 py-1.5 rounded-lg bg-black/60 backdrop-blur flex items-center gap-2">
-            <div className="flex gap-0.5">
-              {[1, 2, 3, 4].map(i => (
-                <div key={i} className={`w-1 rounded-full ${i <= Math.floor(aiData.confidence / 25) ? 'bg-green-400' : 'bg-gray-600'}`}
-                  style={{ height: 6 + i * 3 }} />
-              ))}
-            </div>
-            <span className="text-white text-xs font-bold">AI: {aiData.confidence}%</span>
-          </div>
-
-          {/* Restart Camera Button */}
-          <button
-            onClick={startCamera}
-            className="px-3 py-1.5 rounded-lg bg-safora-600/80 backdrop-blur text-white text-[10px] font-bold flex items-center gap-1.5 active:scale-95 transition-transform"
-          >
-            <Bot size={12} /> Restart Camera
-          </button>
-        </div>
-      </div>
-
-      {/* ALERT OVERLAY */}
-      {showAlert && alertState !== 'none' && (
-        <motion.div
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="absolute inset-0 z-50 flex items-center justify-center"
-          style={{
-            background: alertState === 'drunk'
-              ? 'rgba(220, 38, 38, 0.95)'
-              : alertState === 'drowsy'
-                ? 'rgba(245, 158, 11, 0.95)'
-                : 'rgba(239, 68, 68, 0.9)',
-          }}
-        >
-          <div className="flex flex-col items-center px-8 text-center">
-            <motion.div
-              animate={{ scale: [1, 1.2, 1] }}
-              transition={{ duration: 0.6, repeat: Infinity }}
-              className="w-24 h-24 rounded-full bg-white/20 flex items-center justify-center mb-6"
-            >
-              <span className="text-5xl">
-                {alertState === 'drunk' ? '🚨' : alertState === 'drowsy' ? '😴' : '📱'}
-              </span>
-            </motion.div>
-
-            <h2 className="text-3xl font-black text-white mb-2" style={{ fontFamily: 'Poppins, sans-serif' }}>
-              {alertState === 'drunk' ? 'IMPAIRED DRIVING!' : alertState === 'drowsy' ? 'DROWSINESS DETECTED!' : 'DISTRACTION DETECTED!'}
-            </h2>
-
-            <p className="text-white/80 text-sm mb-6">
-              {alertState === 'drunk'
-                ? 'Drunk driving detected! Emergency contacts will be notified in 5 seconds.'
-                : alertState === 'drowsy'
-                  ? (callCountdown === null
-                    ? 'You appear tired. Please take a break for your safety.'
-                    : 'No response detected — calling your emergency contact.')
-                  : 'Please keep your eyes on the road!'}
-            </p>
-
-            {alertState === 'drowsy' && callCountdown !== null && (
-              <div className="w-full mb-6">
-                <p className="text-white text-xl font-black mb-2">📞 Emergency call in {callCountdown}s</p>
-                <div className="h-1.5 bg-white/30 rounded-full overflow-hidden self-stretch">
-                  <div
-                    className="h-full bg-white rounded-full transition-all duration-1000 ease-linear"
-                    style={{ width: `${(callCountdown / CALL_COUNTDOWN_SEC) * 100}%` }}
-                  />
-                </div>
-              </div>
-            )}
-
-            {alertState === 'drunk' && (
-              <motion.div
-                initial={{ width: '100%' }}
-                animate={{ width: '0%' }}
-                transition={{ duration: 5, ease: 'linear' }}
-                className="h-1.5 bg-white/60 rounded-full mb-6 self-stretch"
-              />
-            )}
-
-            <div className="w-full space-y-3">
-              {alertState === 'drunk' ? (
-                <>
-                  <button
-                    onClick={() => { setShowAlert(false); setAlertState('none'); alertTriggeredRef.current = false; setAlertCount({ drowsy: 0, distraction: 0, drunk: 0 }) }}
-                    className="w-full py-4 bg-white text-red-600 rounded-2xl font-bold text-lg active:scale-95 transition-transform"
-                  >
-                    I&apos;m Not Impaired - Cancel
-                  </button>
-                  <button
-                    onClick={() => { if (onTriggerSOS) onTriggerSOS(); nav('emergency-call') }}
-                    className="w-full py-3.5 bg-white/20 border border-white/30 text-white rounded-2xl font-semibold text-sm"
-                  >
-                    Call Emergency Now
-                  </button>
-                </>
-              ) : alertState === 'drowsy' ? (
-                <>
-                  <button
-                    onClick={() => { setShowAlert(false); nav('rest-stop') }}
-                    className="w-full py-4 bg-white text-amber-600 rounded-2xl font-bold text-base active:scale-95 transition-transform"
-                  >
-                    Find Rest Stop
-                  </button>
-                  <button
-                    onClick={() => { setShowAlert(false); setAlertState('none') }}
-                    className="w-full py-3.5 bg-white/20 border border-white/30 text-white rounded-2xl font-semibold text-sm"
-                  >
-                    I&apos;m Okay - Continue
-                  </button>
-                </>
-              ) : (
-                <button
-                  onClick={() => { setShowAlert(false); setAlertState('none') }}
-                  className="w-full py-4 bg-white text-red-600 rounded-2xl font-bold text-base active:scale-95 transition-transform"
-                >
-                  I&apos;m Focused Now
-                </button>
-              )}
-            </div>
-          </div>
-        </motion.div>
-      )}
-
-      {/* Stats Panel */}
-      <div className="bg-white rounded-t-3xl p-5 -mt-4 relative z-10">
-        {/* Stats Grid */}
-        <div className="grid grid-cols-2 gap-3 mb-4">
-          <div className="p-3.5 bg-gray-50 rounded-xl border border-gray-100">
-            <p className="text-[10px] text-gray-400 font-medium uppercase tracking-wider mb-1">MOOD</p>
-            <p className={`text-base font-bold ${aiData.mood === 'Tired' ? 'text-amber-500' : 'text-green-500'}`}>
-              {aiData.mood} {aiData.moodEmoji}
-            </p>
-          </div>
-          <div className="p-3.5 bg-gray-50 rounded-xl border border-gray-100">
-            <p className="text-[10px] text-gray-400 font-medium uppercase tracking-wider mb-1">ALERTNESS</p>
-            <p className={`text-base font-bold ${aiData.alertness === 'Low' ? 'text-red-500' : aiData.alertness === 'Medium' ? 'text-amber-500' : 'text-green-500'}`}>
-              {aiData.alertness}
-            </p>
-          </div>
-          <div className="p-3.5 bg-gray-50 rounded-xl border border-gray-100">
-            <p className="text-[10px] text-gray-400 font-medium uppercase tracking-wider mb-1">EYES</p>
-            <p className={`text-base font-bold ${aiData.eyes === 'Closed' ? 'text-red-500' : 'text-green-500'}`}>
-              {aiData.eyes}
-            </p>
-          </div>
-          <div className="p-3.5 bg-gray-50 rounded-xl border border-gray-100">
-            <p className="text-[10px] text-gray-400 font-medium uppercase tracking-wider mb-1">SPEED</p>
-            <p className="text-base font-bold text-gray-800">{speed} km/h</p>
-          </div>
-        </div>
-
-        {/* Distance & Top Speed */}
-        <div className="grid grid-cols-2 gap-3 mb-4">
-          <div className="p-3.5 bg-blue-50 rounded-xl border border-blue-100">
-            <p className="text-[10px] text-blue-400 font-medium uppercase tracking-wider mb-1">DISTANCE</p>
-            <p className="text-base font-bold text-blue-700">{geoDistance} km</p>
-          </div>
-          <div className="p-3.5 bg-orange-50 rounded-xl border border-orange-100">
-            <p className="text-[10px] text-orange-400 font-medium uppercase tracking-wider mb-1">TOP SPEED</p>
-            <p className="text-base font-bold text-orange-700">{geoTopSpeed} km/h</p>
-          </div>
-        </div>
-
-        {/* Speed Bar */}
-        <div className="mb-4">
-          <div className="relative h-2.5 bg-gray-100 rounded-full overflow-visible">
-            {/* Gradient bar */}
-            <div
-              className="h-full rounded-full"
-              style={{
-                width: `${speedPercent}%`,
-                background: speed > 80
-                  ? 'linear-gradient(90deg, #22C55E 0%, #EAB308 50%, #EF4444 100%)'
-                  : 'linear-gradient(90deg, #22C55E 0%, #EAB308 100%)',
-              }}
-            />
-            {/* Speed limit marker */}
-            <div className="absolute top-[-4px] bottom-[-4px] w-[3px] bg-red-500 rounded-full"
-              style={{ left: `${speedLimitPercent}%` }} />
-          </div>
-          <div className="flex justify-between mt-1.5">
-            <span className="text-[10px] text-gray-400">0</span>
-            <span className="text-[10px] text-red-500 font-semibold" style={{ marginLeft: `${speedLimitPercent - 10}%` }}>{speedLimit} limit</span>
-            <span className="text-[10px] text-gray-400">{maxSpeedGauge}</span>
-          </div>
-        </div>
-
-        {/* Hidden canvas for frame capture */}
-        <canvas ref={canvasRef} className="hidden" />
-
-        {/* AI Status */}
-        <div className={`flex items-center gap-2 px-4 py-3 rounded-xl border mb-4 ${aiConnected ? 'bg-green-50 border-green-100' : 'bg-amber-50 border-amber-100'
-          }`}>
-          <div className={`w-2.5 h-2.5 rounded-full animate-pulse ${aiConnected ? 'bg-green-500' : 'bg-amber-500'}`} />
-          <span className={`text-xs font-medium ${aiConnected ? 'text-green-700' : 'text-amber-700'}`}>
-            {aiConnected ? 'AI Model Active · Processing Frames' : 'AI Server Starting · Please wait...'}
-          </span>
-        </div>
-
-        {/* Action Buttons */}
-        <div className="flex gap-3">
-          <button onClick={handleStop} className="flex-1 py-3 bg-red-500 text-white rounded-xl font-semibold text-sm flex items-center justify-center gap-2 active:scale-95 transition-transform">
-            <CircleStop size={18} /> Stop Trip
-          </button>
-          <button onClick={onTriggerSOS} className="w-14 h-12 bg-red-100 rounded-xl flex items-center justify-center active:scale-95 transition-transform border border-red-200">
-            <Shield size={22} className="text-red-500" />
-          </button>
-        </div>
-        <button onClick={handleDiscard} className="w-full mt-2 py-2 text-white/40 hover:text-white/70 text-xs font-medium transition-colors">
-          Discard trip (don&rsquo;t save)
-        </button>
-
-        {/* Demo controls — test speed/crash features without a moving phone */}
-        <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.03] p-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-white/80 text-xs font-semibold">Demo mode</p>
-              <p className="text-white/40 text-[10px]">Simulate driving speed (for testing on desktop)</p>
-            </div>
-            <button onClick={onToggleSimulate} className={`toggle-track ${simulate ? 'active' : ''}`}>
-              <div className="toggle-thumb" />
-            </button>
-          </div>
-          <button onClick={onSimulateCrash} className="w-full mt-2.5 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-white/70 text-xs font-medium transition-colors">
-            Simulate crash
-          </button>
-        </div>
-      </div>
-    </motion.div>
-  )
-}

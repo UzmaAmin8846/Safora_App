@@ -1,40 +1,34 @@
-import { withAuth } from 'next-auth/middleware'
-import { NextResponse } from 'next/server'
+import { NextResponse, NextRequest } from 'next/server'
 
-export default withAuth(
-  function middleware(req) {
+// Paths that must stay reachable without the access-code gate (the gate itself).
+const PUBLIC_PATHS = ['/gate', '/api/gate']
+
+export default function middleware(req: NextRequest) {
+  const { pathname } = req.nextUrl
+
+  if (PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(p + '/'))) {
     return NextResponse.next()
-  },
-  {
-    callbacks: {
-      authorized: ({ token, req }) => {
-        // Allow public auth routes without token
-        const path = req.nextUrl.pathname
-        const publicRoutes = [
-          '/api/auth',
-          '/api/auth/signup',
-          '/api/auth/verify-otp',
-          '/api/auth/resend-otp',
-          '/api/auth/forgot-password',
-          '/api/auth/reset-password',
-        ]
-
-        if (publicRoutes.some(route => path.startsWith(route))) {
-          return true
-        }
-
-        // Public read for live-location share tokens. POST/PUT/DELETE still require auth.
-        if (path.startsWith('/api/location/share/') && req.method === 'GET') {
-          return true
-        }
-
-        // All other matched routes require authentication
-        return !!token
-      },
-    },
   }
-)
+
+  // No code configured — gate is disabled (e.g. local dev without opting in).
+  if (!process.env.SITE_ACCESS_CODE) {
+    return NextResponse.next()
+  }
+
+  const gated = req.cookies.get('safora_gate')?.value === '1'
+  if (gated) {
+    return NextResponse.next()
+  }
+
+  if (pathname.startsWith('/api/')) {
+    return NextResponse.json({ success: false, error: 'Access code required' }, { status: 401 })
+  }
+
+  const url = req.nextUrl.clone()
+  url.pathname = '/gate'
+  return NextResponse.redirect(url)
+}
 
 export const config = {
-  matcher: ['/api/((?!auth).*)'],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|icon|manifest).*)'],
 }

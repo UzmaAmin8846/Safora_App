@@ -5,78 +5,84 @@ export interface Track {
   title: string
   artist: string
   src: string
-  duration?: number // will be set when audio loads
+  duration?: number
 }
 
 export const PLAYLIST: Track[] = [
-  { id: '1', title: 'Heavy Silence', artist: 'SAFORA Dark Ambient', src: '/audio/heavy-silence.wav' },
-  { id: '2', title: 'Sunrise Highway', artist: 'SAFORA Uplifting', src: '/audio/sunrise-highway.wav' },
-  { id: '3', title: 'Mountain Pass', artist: 'SAFORA Epic', src: '/audio/mountain-pass.wav' },
-  // Cinematic deep-space sleep drones (original, royalty-free)
-  { id: '4', title: 'Endurance', artist: 'SAFORA · Deep Space', src: '/audio/endurance.wav' },
-  { id: '5', title: 'Gargantua', artist: 'SAFORA · Event Horizon', src: '/audio/gargantua.wav' },
-  { id: '6', title: 'Stay', artist: 'SAFORA · Cinematic', src: '/audio/stay.wav' },
-  { id: '7', title: 'Cooper Station', artist: 'SAFORA · Stardrift', src: '/audio/cooper-station.wav' },
-  { id: '8', title: 'No Time for Caution', artist: 'SAFORA · Docking', src: '/audio/no-time-for-caution.wav' },
+  { id: 'wa1',  title: 'Music 1',  artist: 'My Music', src: '/audio/whatsapp-audio.mp3' },
+  { id: 'wa2',  title: 'Music 2',  artist: 'My Music', src: '/audio/wa2.mp3' },
+  { id: 'wa3',  title: 'Music 3',  artist: 'My Music', src: '/audio/wa3.mp3' },
+  { id: 'wa4',  title: 'Music 4',  artist: 'My Music', src: '/audio/wa4.mp3' },
+  { id: 'wa5',  title: 'Music 5',  artist: 'My Music', src: '/audio/wa5.mp3' },
+  { id: 'wa6',  title: 'Music 6',  artist: 'My Music', src: '/audio/wa6.mp3' },
+  { id: 'wa7',  title: 'Music 7',  artist: 'My Music', src: '/audio/wa7.mp3' },
+  { id: 'wa8',  title: 'Music 8',  artist: 'My Music', src: '/audio/wa8.mp3' },
+  { id: 'wa9',  title: 'Music 9',  artist: 'My Music', src: '/audio/wa9.mp3' },
+  { id: 'wa10', title: 'Music 10', artist: 'My Music', src: '/audio/wa10.mp3' },
 ]
 
 export function useAudioPlayer() {
-  const audioRef = useRef<HTMLAudioElement | null>(null)
+  const audioRef      = useRef<HTMLAudioElement | null>(null)
+  const playIntentRef = useRef(false)
+
   const [currentIndex, setCurrentIndex] = useState(0)
-  const [playing, setPlaying] = useState(false)
-  const [currentTime, setCurrentTime] = useState(0)
-  const [duration, setDuration] = useState(0)
-  const [volume, setVolume] = useState(0.7)
+  const [playing, setPlaying]           = useState(false)
+  const [currentTime, setCurrentTime]   = useState(0)
+  const [duration, setDuration]         = useState(0)
+  const [volume, setVolume]             = useState(0.7)
 
-  const track = PLAYLIST[currentIndex]
+  const track = PLAYLIST[currentIndex] ?? PLAYLIST[0]
 
-  // Initialize audio element
   useEffect(() => {
-    const audio = new Audio()
+    const audio = document.createElement('audio')
     audio.preload = 'metadata'
+    audio.style.cssText = 'position:fixed;width:0;height:0;opacity:0;pointer-events:none'
+    document.body.appendChild(audio)
     audioRef.current = audio
-
     return () => {
       audio.pause()
       audio.src = ''
+      try { document.body.removeChild(audio) } catch {}
     }
   }, [])
 
-  // Load track when index changes
   useEffect(() => {
     const audio = audioRef.current
-    if (!audio) return
+    if (!audio || !track) return
 
-    const wasPlaying = playing
+    const shouldPlay = playIntentRef.current
+    playIntentRef.current = false
+
     audio.pause()
     audio.src = track.src
     audio.volume = volume
     audio.load()
 
-    const onLoaded = () => setDuration(audio.duration)
+    const onLoaded     = () => setDuration(audio.duration)
     const onTimeUpdate = () => setCurrentTime(audio.currentTime)
-    const onEnded = () => {
-      // Auto-play next track
-      setCurrentIndex(prev => (prev + 1) % PLAYLIST.length)
-    }
+    const onEnded      = () => { setPlaying(false); setCurrentIndex(prev => (prev + 1) % PLAYLIST.length) }
+    const onError      = () => setPlaying(false)
 
     audio.addEventListener('loadedmetadata', onLoaded)
     audio.addEventListener('timeupdate', onTimeUpdate)
     audio.addEventListener('ended', onEnded)
+    audio.addEventListener('error', onError)
 
-    if (wasPlaying) {
-      audio.play().catch(() => {})
+    if (shouldPlay) {
+      audio.play()
+        .then(() => setPlaying(true))
+        .catch(err => { if (err?.name !== 'AbortError') setPlaying(false) })
     }
 
     return () => {
       audio.removeEventListener('loadedmetadata', onLoaded)
       audio.removeEventListener('timeupdate', onTimeUpdate)
       audio.removeEventListener('ended', onEnded)
+      audio.removeEventListener('error', onError)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentIndex])
+  }, [currentIndex, track?.src])
 
-  // Sync volume
   useEffect(() => {
     if (audioRef.current) audioRef.current.volume = volume
   }, [volume])
@@ -84,29 +90,28 @@ export function useAudioPlayer() {
   const togglePlay = useCallback(() => {
     const audio = audioRef.current
     if (!audio) return
-
     if (playing) {
       audio.pause()
       setPlaying(false)
     } else {
-      audio.play().then(() => setPlaying(true)).catch(() => {})
+      audio.play()
+        .then(() => setPlaying(true))
+        .catch(() => {})
     }
   }, [playing])
 
   const skipNext = useCallback(() => {
+    playIntentRef.current = true
+    setPlaying(false)
     setCurrentIndex(prev => (prev + 1) % PLAYLIST.length)
-    setPlaying(true)
   }, [])
 
   const skipPrev = useCallback(() => {
     const audio = audioRef.current
-    // If more than 3 seconds in, restart current track
-    if (audio && audio.currentTime > 3) {
-      audio.currentTime = 0
-      return
-    }
+    if (audio && audio.currentTime > 3) { audio.currentTime = 0; return }
+    playIntentRef.current = true
+    setPlaying(false)
     setCurrentIndex(prev => (prev - 1 + PLAYLIST.length) % PLAYLIST.length)
-    setPlaying(true)
   }, [])
 
   const seekTo = useCallback((percent: number) => {
@@ -117,12 +122,10 @@ export function useAudioPlayer() {
   }, [duration])
 
   const playTrack = useCallback((index: number) => {
-    if (index === currentIndex) {
-      togglePlay()
-      return
-    }
+    if (index === currentIndex) { togglePlay(); return }
+    playIntentRef.current = true
+    setPlaying(false)
     setCurrentIndex(index)
-    setPlaying(true)
   }, [currentIndex, togglePlay])
 
   const progress = duration > 0 ? (currentTime / duration) * 100 : 0
@@ -136,6 +139,7 @@ export function useAudioPlayer() {
     volume,
     currentIndex,
     totalTracks: PLAYLIST.length,
+    allTracks: PLAYLIST,
     togglePlay,
     skipNext,
     skipPrev,

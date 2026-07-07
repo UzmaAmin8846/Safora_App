@@ -37,3 +37,18 @@ venv/
 **/.streamlit/secrets.toml
 ai-server/streamlit_monitor/emergency_contact.json
 ai-server/streamlit_monitor/_uploaded_video
+
+# audio files
+*.mpeg
+public/audio/
+
+# AI model files (too large)
+AI Models/
+*.pt
+*.pth
+*.h5
+ai-server/backup_models/
+ai-server/streamlit_monitor/driver_model.pt
+
+# Claude/IDE
+.claude/

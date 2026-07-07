@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from 'next'
 import { cookies } from 'next/headers'
-import SessionProvider from '@/components/SessionProvider'
 import ServiceWorkerRegistration from '@/components/ServiceWorkerRegistration'
 import { getDirection } from '@/lib/i18n'
 import './globals.css'
@@ -38,9 +37,7 @@ export default function RootLayout({
       </head>
       <body>
         <ServiceWorkerRegistration />
-        <SessionProvider>
-          {children}
-        </SessionProvider>
+        {children}
       </body>
     </html>
   )

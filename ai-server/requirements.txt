@@ -6,8 +6,6 @@ opencv-python-headless
 pillow
 python-multipart
 python-dotenv
+torch
+torchvision
 ultralytics
-tensorflow
-keras
-h5py
-scikit-learn

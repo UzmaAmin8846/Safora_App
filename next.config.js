@@ -11,7 +11,7 @@ const csp = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob: https://res.cloudinary.com https://*.tile.openstreetmap.org",
-  `connect-src 'self' https://nominatim.openstreetmap.org https://overpass-api.de https://*.tile.openstreetmap.org https://*.hf.space${isDev ? ' ws://localhost:* http://localhost:*' : ''}`,
+  `connect-src 'self' https://nominatim.openstreetmap.org https://overpass-api.de https://overpass.osm.ch https://*.tile.openstreetmap.org https://*.hf.space${isDev ? ' ws://localhost:* http://localhost:*' : ''}`,
   "worker-src 'self' blob:",
   "manifest-src 'self'",
   "frame-ancestors 'none'",
@@ -25,7 +25,7 @@ const securityHeaders = [
   { key: 'X-Frame-Options', value: 'DENY' },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-  { key: 'Permissions-Policy', value: 'camera=(self), geolocation=(self), microphone=()' },
+  { key: 'Permissions-Policy', value: 'camera=(self), geolocation=(self), microphone=(self)' },
   { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
 ]
 
